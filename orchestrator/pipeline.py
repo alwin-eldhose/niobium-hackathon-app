@@ -53,10 +53,9 @@ def act(decided, cutoff=INSURER_CUTOFF):
     escalations = [{"ticket": f"ESC-{i+1:03d}", "robot_id": r.robot_id, "p_fail": round(r.p_fail, 3),
                     "action": "Technician review"} for i, r in enumerate(gray.itertuples())]
     index = 100 * (decided.p_fail > cutoff).mean()   # team plan: share with prob > 0.5
-    pct_high = 100 * (decided.tier == "high").mean()
     tier, discount = ("A", 12) if index < 15 else ("B", 6) if index < 25 else ("C", 0)
-    insurer = {"fleet_risk_index": round(index, 1), "pct_high_risk": round(pct_high, 1),
-               "n_robots": len(decided), "premium_discount_pct": discount, "tier": tier}
+    # The insurer's entire payload: one number. The tier is derived from it, nothing else is sent.
+    insurer = {"fleet_risk_index": round(index, 1), "premium_discount_pct": discount, "tier": tier}
     return work_orders, escalations, insurer
 
 def parity(scores, data=DATA, ref=None):

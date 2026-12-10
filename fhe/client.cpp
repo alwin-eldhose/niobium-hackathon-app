@@ -62,6 +62,10 @@ int main(int argc, char* argv[]) {
     std::ofstream mk(dir + "/mk.bin", std::ios::binary);
     cc->SerializeEvalMultKey(mk, SerType::BINARY);
 
+    // Pad every batch to the full slot count (N/2 for ring dimension N), so the ciphertexts do not
+    // depend on the number of robots. Padding slots hold 0 and are dropped again by fleet_decrypt.
+    const size_t kSlots = cc->GetRingDimension() / 2;
+    for (auto& c : cols) c.resize(kSlots, 0.0);
     for (int i = 0; i < kFeatures; ++i) {
         auto ct = cc->Encrypt(kp.publicKey, cc->MakeCKKSPackedPlaintext(cols[i]));
         if (!Serial::SerializeToFile(dir + "/ct_f" + std::to_string(i) + ".bin", ct, SerType::BINARY))

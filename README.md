@@ -15,14 +15,20 @@ Every row ran on the Fog and was checked against the plaintext twin (`data/runs/
 | Batch | Scenario | Wall time | Per robot | Max logit drift vs twin | Fog job |
 |---|---|---|---|---|---|
 | N = 1 | baseline | 3.71 s | 3,713 ms | 1.1e-8 | `b437ab85…` |
-| N = 50 | baseline | 3.35 s | 67 ms | 1.2e-7 | `f8cc09b4…` |
+| N = 1 | thermal spike on R042 | 3.72 s | 3,718 ms | 1.3e-7 | `1ebe841a…` |
+| N = 50 | baseline | 6.15 s | 123 ms | 1.0e-7 | `66a4613e…` |
+| N = 50 | thermal spike on R042 | 3.37 s | 67 ms | 1.2e-7 | `804f3828…` |
 | N = 200 | baseline | 7.81 s | 39 ms | 9.7e-8 | `c5307227…` |
 | N = 200 | thermal spike on R042 | 6.00 s | 30 ms | 1.2e-7 | `52ee033d…` |
+
+Each row is a single Fog run, encrypted before the client began padding to 32,768 slots. Wall time covers upload, Fog compute and the result download, and the first
+run of a session also includes Fog provisioning. Runs differ by a few seconds from queue and network variance,
+so the table does not show an effect of batch size. The scaling measurement is the benchmark below.
 
 Decisions (work order / review / healthy) agree with the plaintext twin for every robot in every run.
 
 **Batch scaling** (`./bench.sh`, `data/bench.json`): one CKKS ciphertext holds 32,768 slots, one robot
-per slot, so total wall time stays about flat as the fleet grows.
+per slot. Each size is a single run. Total wall time stays in the 3–4 s range while the cost per robot falls.
 
 | Robots | Wall time | Per robot |
 |---|---|---|
@@ -31,8 +37,10 @@ per slot, so total wall time stays about flat as the fleet grows.
 | 4,096 | 3.73 s | 0.91 ms |
 | 32,768 | 3.17 s | **0.097 ms** |
 
-Wall time is end to end from the server side: ~31 MB of ciphertext up, replay on the Fog, the result
-back. Runs vary by a few seconds with job provisioning and the queue.
+Wall time is end to end from the client's `run.sh` timer. Data sent up is 10 feature ciphertexts (31 MB,
+3.1 MB each) plus an ~11 MB evaluation key (`mk.bin`, the relinearization key the server needs for the
+encrypted × encrypted multiply). That key is uploaded with each job and is included in the wall time. Data
+returned is one 1.1 MB result ciphertext.
 
 ## How it works
 
@@ -50,6 +58,9 @@ Fleet Risk Index = 100 · share(p > 0.5)  --------------------------------->  on
   42-bit scaling, no bootstrapping. Evaluated as `zᵢ·(wᵢ + sᵢ·zᵢ)`: one plaintext and one ciphertext
   multiply per feature.
 - **Packing:** 10 feature ciphertexts in (one robot per slot), 1 ciphertext of logits out.
+- **Security parameters:** N = 65,536 and Q = 57 + 42 + 42 = 141 bits. The HE Standard's 128-bit limit at this N
+  is log₂QP ≤ 1,770, and the key-switching modulus adds to QP. `HEStd_NotSet` only pins the hardware ring size;
+  it is not a security review.
 - **Comparisons stay off the Fog:** sigmoid and thresholds run after decryption, so the circuit has
   no approximated comparisons and matches the plaintext twin to ~1e-7.
 - **Model:** `model/train.py` simulates 20,000 robot-windows (two failure modes, mechanical and
@@ -64,7 +75,7 @@ Fleet Risk Index = 100 · share(p > 0.5)  --------------------------------->  on
 |---|---|---|---|
 | **Fleet operator** (client) | Secret key, raw telemetry | Raw telemetry, individual scores, work orders | Nothing hidden from it |
 | **AI maintenance vendor** (Fog™) | Public evaluation keys, model weights | Ciphertext only | Telemetry, scores, which robots are failing |
-| **Robotics insurer** | No keys | One aggregate Fleet Risk Index | Any per-robot data or robot IDs |
+| **Robotics insurer** | No keys | One aggregate Fleet Risk Index (the tier is derived from this number alone) | Any per-robot data or robot IDs |
 
 **Who is protected:** the fleet operator, whose telemetry is competitive intelligence (throughput,
 utilization, failure rates) and pricing leverage for an insurer.
@@ -72,10 +83,15 @@ utilization, failure rates) and pricing leverage for an insurer.
 **Limitations we say out loud**
 - Telemetry is simulated, not from a real fleet; the model is a degree-2 polynomial, not deep learning.
 - Vendor model weights are plaintext on the server, visible to the hardware operator.
-- The batch size is visible to the server (pad to a fixed size to hide it).
+- The batch size may be visible to the server. The client now pads every batch to 32,768 slots
+  (`fhe/client.cpp`), so the ciphertext shape no longer depends on N. This is checked locally (CPU and simulator
+  parity) but not yet on the Fog: the saved Fog runs were encrypted before this change.
+- The model weights (`data/model.json`) sit on the operator's side in this repo so the plaintext twin can
+  run. In a real deployment they stay with the vendor.
 - The insurer trusts the operator's reported index; production would need attestation or verifiable
   decryption.
-- `HEStd_NotSet`: demo parameters for the hardware's ring dimension, not a production security review.
+- Security: N = 65,536 and Q = 141 bits, against the HE Standard 128-bit limit of log₂QP ≤ 1,770. This is
+  not a production security review.
 
 ## Demo: Glass-Box orchestrator
 
