@@ -202,10 +202,13 @@ if "spike" not in st.session_state:
     st.session_state.spike = False
 if "source_mode" not in st.session_state:
     st.session_state.source_mode = "Saved Fog™"
+if "custom_run" not in st.session_state:
+    st.session_state.custom_run = None
 
 n = st.session_state.n_robots
 spike = st.session_state.spike
 source_mode = st.session_state.source_mode
+custom_run = st.session_state.custom_run
 
 
 def run_live_fog(batch_n, spike_on):
@@ -226,14 +229,20 @@ def run_live_fog(batch_n, spike_on):
 
 
 # ================================================================== Load active data
-saved = rn.saved(n, spike)
-if source_mode == "Plaintext twin" or saved is None:
-    batch = rn.build_batch(n, spike)
-    scores = batch[["robot_id", "window_id"]].copy()
-    scores["logit"] = rn.twin_logits(batch, MODEL)
-    ref, run, source = scores.copy(), {}, "twin"
+if custom_run is not None:
+    batch, scores, ref, run, source = (
+        custom_run["batch"], custom_run["scores"], custom_run["reference"], custom_run["run"], "fog"
+    )
+    n = len(batch)
 else:
-    batch, scores, ref, run, source = saved["batch"], saved["scores"], saved["reference"], saved["run"], "fog"
+    saved = rn.saved(n, spike)
+    if source_mode == "Plaintext twin" or saved is None:
+        batch = rn.build_batch(n, spike)
+        scores = batch[["robot_id", "window_id"]].copy()
+        scores["logit"] = rn.twin_logits(batch, MODEL)
+        ref, run, source = scores.copy(), {}, "twin"
+    else:
+        batch, scores, ref, run, source = saved["batch"], saved["scores"], saved["reference"], saved["run"], "fog"
 
 decided = pl.decide(scores, pl.HIGH, pl.GRAY)
 wo, esc, insurer = pl.act(decided)
@@ -286,8 +295,57 @@ if view == VIEWS[0]:
             st.rerun()
 
     if run_clicked:
+        st.session_state.custom_run = None
         run_live_fog(n, spike)
         st.rerun()
+
+    if custom_run is not None:
+        c_banner, c_reset = st.columns([4, 1], vertical_alignment="center")
+        with c_banner:
+            st.success(
+                f"Live Custom Fog™ Run active for **{run.get('custom_robot')}** "
+                f"(Job `{run.get('fog_job_id', '')[:8]}…` · {run.get('wall_time_s', 0):.2f} s)"
+            )
+        with c_reset:
+            if st.button("Reset to Saved", width="stretch"):
+                st.session_state.custom_run = None
+                st.rerun()
+
+    with st.expander("🧪 Live Judge Test — Inject Custom Fault on Any Robot & Run on Fog™", expanded=False):
+        st.caption("Ask a judge to pick any robot ID and set custom sensor values, then encrypt and score it live on Niobium Fog™.")
+        j1, j2, j3, j4 = st.columns([1.0, 1.2, 1.2, 1.2])
+        robot_choices = sorted(batch["robot_id"].tolist())
+        with j1:
+            target_robot = st.selectbox("Robot ID", robot_choices, index=min(42, len(robot_choices) - 1))
+        with j2:
+            m_temp = st.slider("Motor Temp Slope (°C/min)", 0.0, 5.0, 2.8, 0.1, help="Normal ≤ 1.39 °C/min")
+        with j3:
+            b_temp = st.slider("Battery Max Temp (°C)", 30.0, 65.0, 52.0, 0.5, help="Normal ≤ 42.3 °C")
+        with j4:
+            v_sag = st.slider("Voltage Sag (V)", 0.1, 1.5, 0.85, 0.05, help="Normal ≤ 0.54 V")
+        if st.button("🚀 Encrypt & Run Custom Fault on Fog™", type="primary"):
+            c_batch = rn.build_batch(st.session_state.n_robots, False)
+            if target_robot not in c_batch["robot_id"].values:
+                c_batch = batch.copy()
+            c_batch.loc[c_batch.robot_id == target_robot, "f2"] = (m_temp - MODEL["scaler_mean"][1]) / MODEL["scaler_std"][1]
+            c_batch.loc[c_batch.robot_id == target_robot, "f5"] = (b_temp - MODEL["scaler_mean"][4]) / MODEL["scaler_std"][4]
+            c_batch.loc[c_batch.robot_id == target_robot, "f7"] = (v_sag - MODEL["scaler_mean"][6]) / MODEL["scaler_std"][6]
+            with st.status(f"Encrypting custom fault on {target_robot} and dispatching to Niobium Fog™…", expanded=True) as status:
+                st.write(f"🧪 Injected custom telemetry on {target_robot}: Motor={m_temp:.1f}°C/min, Battery={b_temp:.1f}°C, Sag={v_sag:.2f}V")
+                st.write("🔐 Encrypting batch locally into 10 CKKS ciphertexts (32,768 slots)")
+                st.write("☁️ Scoring encrypted batch on Niobium Fog™ FPGA")
+                ok, log, res = rn.dispatch_custom(c_batch, target_robot)
+                status.update(
+                    label=f"Live Fog™ run complete for {target_robot} ✅" if ok else "Live Fog™ run failed",
+                    state="complete" if ok else "error",
+                    expanded=not ok,
+                )
+                if ok and res is not None:
+                    st.session_state.custom_run = res
+                else:
+                    st.code(log[-1200:], language=None)
+            if ok:
+                st.rerun()
 
     # 3 Simple KPI Cards (Human language, no logits)
     savings_str = TIER_SAVINGS.get(insurer["tier"], "$0/yr")
@@ -324,12 +382,13 @@ if view == VIEWS[0]:
     st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
     st.markdown("#### Actionable Fleet Table — Top 5 At-Risk Robots")
 
-    # Build Top 5 At-Risk table (pin R042 first when spike is active)
+    # Build Top 5 At-Risk table (pin custom robot or R042 first when active)
     ranked = decided.sort_values("p_fail", ascending=False)
-    if spike and (ranked.robot_id == rn.SPIKE_ROBOT).any():
+    pinned_robot = run.get("custom_robot") if custom_run is not None else (rn.SPIKE_ROBOT if spike else None)
+    if pinned_robot and (ranked.robot_id == pinned_robot).any():
         top5 = pd.concat([
-            ranked[ranked.robot_id == rn.SPIKE_ROBOT],
-            ranked[ranked.robot_id != rn.SPIKE_ROBOT],
+            ranked[ranked.robot_id == pinned_robot],
+            ranked[ranked.robot_id != pinned_robot],
         ]).head(5)
     else:
         top5 = ranked.head(5)
@@ -569,15 +628,25 @@ elif view == VIEWS[2]:
     )
 
     st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
-    st.markdown("#### 📨 Insurer API JSON Payload Received")
-    insurer_payload = {
-        "fleet_id": "SEA-WH-04",
-        "fleet_risk_index": float(insurer["fleet_risk_index"]),
-        "tier": insurer["tier"],
-        "discount_pct": int(insurer["premium_discount_pct"]),
-    }
-    st.code(json.dumps(insurer_payload, indent=2), language="json")
-    st.caption("Complete API payload received by the insurer: literally zero robot arrays, IDs, or sensor logs exist in this message.")
+    req_col, resp_col = st.columns(2, gap="medium")
+    with req_col:
+        st.markdown("#### 📨 Inbound Request from Operator")
+        inbound_payload = {
+            "fleet_id": "SEA-WH-04",
+            "fleet_risk_index": float(insurer["fleet_risk_index"]),
+        }
+        st.code(json.dumps(inbound_payload, indent=2), language="json")
+        st.caption("What the operator sends: literally one aggregate number. Zero robot IDs, scores, or sensor logs.")
+    with resp_col:
+        st.markdown("#### 📤 Underwriting Quote Returned by Insurer")
+        quote_response = {
+            "fleet_id": "SEA-WH-04",
+            "tier": insurer["tier"],
+            "premium_discount_pct": int(insurer["premium_discount_pct"]),
+            "underwriting_decision": decision_text,
+        }
+        st.code(json.dumps(quote_response, indent=2), language="json")
+        st.caption("What the insurer computes and returns back to the operator using its own tiering rules.")
 
 
 # ================================================================== TAB 4: Judge Proof

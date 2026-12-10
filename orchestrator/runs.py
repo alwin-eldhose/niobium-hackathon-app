@@ -80,6 +80,41 @@ def saved(n, spike):
             "reference": pd.read_csv(d / "reference.csv"), "batch": pd.read_csv(d / "batch.csv")}
 
 
+def dispatch_custom(batch, robot_id, timeout=900):
+    """Run a live Fog job for an arbitrary custom batch without overwriting saved data/runs/."""
+    model = json.loads((DATA / "model.json").read_text())
+    batch.to_csv(DATA / "whatif_batch.csv", index=False)
+    ref = batch[["robot_id", "window_id"]].copy()
+    ref["logit"] = twin_logits(batch, model)
+    ref.to_csv(DATA / "whatif_reference.csv", index=False, float_format="%.10f")
+    cmd = "BATCH=data/whatif_batch.csv REF=data/whatif_reference.csv ./run.sh fog"
+    try:
+        p = subprocess.run(["./vm.sh", cmd], cwd=ROOT, capture_output=True, text=True, timeout=timeout)
+        ok, log = p.returncode == 0, p.stdout + p.stderr
+    except subprocess.TimeoutExpired:
+        return False, "timed out", None
+    if not ok:
+        return False, log, None
+    snippets = {}
+    for name, remote in (("in", "run/keys/ct_f0.bin"), ("out", "run/keys/ct_result.bin")):
+        subprocess.run(["./vm.sh", "--pull", remote], cwd=ROOT, capture_output=True, timeout=120)
+        f = ROOT / remote
+        if f.exists():
+            raw = f.read_bytes()
+            snippets[name] = {"bytes": len(raw), "hex": raw[4096:4096 + 160].hex()}
+    scores = pd.read_csv(DATA / "scores.csv")
+    run = json.loads((DATA / "fog_run.json").read_text())
+    run.update({
+        "n": len(batch),
+        "spike": False,
+        "custom_robot": robot_id,
+        "ciphertext_in": snippets.get("in"),
+        "ciphertext_out": snippets.get("out"),
+    })
+    subprocess.run(["git", "checkout", "-q", "data/scores.csv", "data/fog_run.json"], cwd=ROOT)
+    return True, log, {"run": run, "scores": scores, "reference": ref, "batch": batch.copy()}
+
+
 if __name__ == "__main__":
     mode, n, spike = sys.argv[1], int(sys.argv[2]), sys.argv[3] == "1"
     ok, log = dispatch(mode, n, spike)
