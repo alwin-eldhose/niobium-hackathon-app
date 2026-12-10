@@ -34,14 +34,16 @@ with op:
     batch = r["batch"].copy()
     spike = st.toggle("Inject thermal spike on R007", value=False)
     if spike:
-        for col in ("motor_temp_c", "battery_temp_c", "bearing_vibration_rms"):
+        for col in ("f2", "f3", "f5"):  # motor temp slope, bearing vibration, battery max temp
             if col in batch.columns:
                 batch.loc[batch.robot_id == "R007", col] += 4.0
         r["decided"] = pl.decide(pl.plaintext_score(batch, model)) if meta["source"] != "fog" else r["decided"]
         r["work_orders"], r["escalations"], r["insurer"] = pl.act(r["decided"])
         if meta["source"] == "fog":
             st.caption("Spike is shown on the plaintext twin; re-run on the Fog to score it encrypted.")
-    st.dataframe(batch.round(2), height=360, hide_index=True)
+    labels = dict(zip([f"f{i}" for i in range(1, 11)], ["motor I RMS", "motor temp slope", "bearing vib", "vib kurtosis",
+              "battery max T", "battery T slope", "voltage sag", "IMU drift", "LIDAR dropout", "torque ripple"]))
+    st.dataframe(batch.rename(columns=labels).round(2), height=360, hide_index=True)
     st.caption(f"{len(batch)} robots × {len(model['feature_names'])} standardized features, "
                "encrypted with the operator's CKKS key before upload.")
 

@@ -1,9 +1,9 @@
 {
   "mode": "fog",
   "n_robots": 200,
-  "wall_time_s": 11.233,
-  "server_seconds": 9.734,
+  "wall_time_s": 6.135,
+  "server_seconds": 4.75,
   "ciphertext_bytes": 31467190,
-  "max_logit_drift": 1.1361000000764676e-06,
-  "fog_job_id": "1afa31a9-eed0-4abe-bd25-699f299f6b54"
+  "max_logit_drift": 1.123999999741443e-07,
+  "fog_job_id": "d024413f-9b99-4f9f-b76c-27fdafc8b24e"
 }

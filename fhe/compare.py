@@ -1,7 +1,8 @@
 """Twin parity + run record: compares data/scores.csv to data/reference_scores.csv, writes data/fog_run.json."""
 import csv, json, os, sys
 mode, wall, keys, job = sys.argv[1], float(sys.argv[2]), sys.argv[3], (sys.argv[4] if len(sys.argv) > 4 else "")
-load = lambda p: {r["robot_id"]: float(r["logit"]) for r in csv.DictReader(open(p))}
+IDS = [c for c in ("robot_id", "window_id")]
+load = lambda p: {tuple(r[c] for c in IDS if c in r): float(r["logit"]) for r in csv.DictReader(open(p))}
 enc, ref = load("data/scores.csv"), load("data/reference_scores.csv")
 drift = max(abs(enc[k] - ref[k]) for k in ref)
 ct_bytes = sum(os.path.getsize(os.path.join(keys, f)) for f in os.listdir(keys) if f.startswith("ct_f"))

@@ -10,7 +10,7 @@ for N in ${BENCH_NS:-1 200 4096 32768}; do
 import sys, itertools
 n = int(sys.argv[1]); rows = open("data/batch_standardized.csv").read().splitlines()
 hdr, body = rows[0], [r for r in rows[1:] if r]
-out = [hdr] + [f"B{i:05d}," + r.split(",", 1)[1] for i, r in zip(range(n), itertools.cycle(body))]
+out = [hdr] + [f"B{i:05d}," + r.split(",", 1)[1] for i, r in zip(range(n), itertools.cycle(body))]  # robot_id replaced, rest kept
 open("run/bench/batch.csv", "w").write("\n".join(out) + "\n")
 PY
   rm -rf run/bench/keys && ./fhe/build/fleet_client run/bench/batch.csv run/bench/keys >/dev/null

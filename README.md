@@ -6,25 +6,35 @@ insurers. FleetGuard lets a vendor score every robot's failure risk **on encrypt
 on the Niobium Fog: the operator keeps the key, the vendor keeps its model, and the insurer
 receives one fleet-level number.
 
-## Results (real Niobium Fog runs)
+## Results (real Niobium Fog runs, trained model)
 
 | Run | Robots | Wall time | Twin parity (max \|logit drift\|) |
 |---|---|---|---|
-| CPU (plain OpenFHE) | 200 | 0.74 s | 1.0e-6 ✅ |
-| Local simulator (`fhetch_sim`) | 200 | 1.16 s | 1.1e-6 ✅ |
-| **Fog (FPGA)**, job `1afa31a9-eed0-4abe-bd25-699f299f6b54` | 200 | 11.2 s first run | 1.1e-6 ✅ |
+| CPU (plain OpenFHE) | 200 | 0.7 s | ~1e-6 ✅ |
+| Local simulator (`fhetch_sim`) | 200 | 1.2 s | ~1e-6 ✅ |
+| **Fog (FPGA)**, job `d024413f-9b99-4f9f-b76c-27fdafc8b24e` | 200 | **6.1 s** | **1.1e-7** ✅ |
 
 Batch scaling on the Fog (`data/bench.json`): one CKKS ciphertext holds 32,768 slots, one robot per slot.
 
 | Robots | Wall time | Per robot |
 |---|---|---|
-| 1 | 5.75 s | 5,752 ms |
-| 200 | 3.31 s | 16.5 ms |
-| 4,096 | 3.11 s | 0.76 ms |
-| 32,768 | 3.13 s | **0.095 ms** |
+| 1 | 3.10 s | 3,097 ms |
+| 200 | 2.99 s | 15.0 ms |
+| 4,096 | 3.73 s | 0.91 ms |
+| 32,768 | 3.17 s | **0.097 ms** |
 
 Wall time is end to end from the server's side: upload of ~31 MB of ciphertext, replay on the
-Fog, and the result coming back. The first run of a session includes job provisioning.
+Fog, and the result coming back. The first run of a session also includes job provisioning.
+
+## Model (Role B)
+
+`model/train.py` simulates 20,000 robot-windows across 10 health features (motor current RMS,
+motor temp slope, bearing vibration RMS, vibration kurtosis, battery max temp, battery temp slope,
+voltage sag, IMU drift rate, LIDAR dropout rate, torque ripple) with a latent degradation level and
+two failure modes (mechanical, electrical), then fits a degree-2 logistic regression with no cross
+terms on z-scored features. Holdout AUC **0.87**. The demo fleet is 200 robots (170 healthy,
+20 drifting, 10 near failure by construction); the model flags 10 high-risk and 8 gray-zone robots,
+Fleet Risk Index 6/100 (share of robots with p > 0.5).
 
 ## How it works
 
@@ -34,7 +44,7 @@ standardize 10 features per robot  ->  logit = b + Σ wᵢ·fᵢ + sᵢ·fᵢ² 
 encrypt: 10 ciphertexts, 1 robot/slot  on ciphertexts, depth 2, no bootstrap
 decrypt logits, sigmoid, thresholds <- one encrypted ciphertext of logits
 work orders (p ≥ 0.75), escalations (0.40–0.75)
-Fleet Risk Index = 100·mean(p)     ------------------------------------>   one number
+Fleet Risk Index = 100·share(p > 0.5)     ------------------------------------>   one number
 ```
 
 - **Scheme:** CKKS, ring dimension 65,536 (required by the Niobium hardware), multiplicative
@@ -91,8 +101,10 @@ python3 -m venv .venv && .venv/bin/pip install streamlit pandas numpy
 | `fhe/` | C++ client (keygen + encrypt), server (encrypted circuit, Fog-instrumented), decrypt |
 | `orchestrator/` | ingest → batch → dispatch → decide → act pipeline and the Streamlit demo |
 | `orchestrator/CONTRACTS.md` | File contracts between data/model, FHE and orchestrator |
+| `model/` | Telemetry simulator and degree-2 logistic model trainer (Role B) |
 | `data/` | Fleet batch, model, plaintext reference, decrypted Fog scores, run records |
 
-`data/` currently holds a synthetic 200-robot fleet (170 healthy, 20 gray-zone drift,
-10 critical) and a placeholder degree-2 model; replace `batch_standardized.csv`,
-`model.json` and `reference_scores.csv` with the trained model and rerun `./run.sh fog`.
+Regenerate the data and model with `.venv/bin/python model/train.py`, then `./vm.sh "./run.sh fog"`.
+
+**Limitations we say out loud:** telemetry is simulated, not from a real fleet; the model is a
+degree-2 polynomial, not deep learning; vendor weights are visible to the hardware operator.
