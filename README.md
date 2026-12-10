@@ -108,3 +108,13 @@ Regenerate the data and model with `.venv/bin/python model/train.py`, then `./vm
 
 **Limitations we say out loud:** telemetry is simulated, not from a real fleet; the model is a
 degree-2 polynomial, not deep learning; vendor weights are visible to the hardware operator.
+
+## Demo
+
+- **Slides** (with the 3-minute script in the speaker notes): https://claude.ai/artifact/4WLYWmCn4Y3U3FnLc9syut
+- **Live UI:** `.venv/bin/streamlit run orchestrator/app.py`, three panels (operator, Fog, decisions)
+  plus the Fog batch-scaling chart.
+- **Script:** 0:00 the question and who is protected · 0:30 live UI and thermal-spike toggle ·
+  1:30 twin parity · 2:00 batch size 1 vs 32,768 · 2:30 privacy model and limitations.
+- **Fallback:** if the Fog queue is slow on stage, `./vm.sh "./run.sh sim"` runs the same circuit
+  on the local simulator; the saved Fog run stays in `data/fog_run.json`.
