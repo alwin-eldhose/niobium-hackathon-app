@@ -3,6 +3,8 @@
 > **An AI vendor predicts which robots will fail, without ever seeing the fleet's data.**
 > Built on OpenFHE (CKKS) and run on the Niobium Fog™ FPGA.
 
+🎬 **Demo video (1.5 min, AI voiceover):** [docs/FleetGuard_demo.mp4](docs/FleetGuard_demo.mp4)
+
 ## One-page summary
 
 **Problem.** Warehouse robots, AMRs and drones stream motor, battery and IMU telemetry. Predictive
