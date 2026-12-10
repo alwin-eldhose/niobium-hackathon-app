@@ -45,7 +45,7 @@ flowchart LR
 
 ## Results (real Niobium Fog™ runs)
 
-Every row ran on the Fog and was checked against the plaintext twin (`data/runs/`).
+Every row ran on the Fog and was checked against the plaintext twin (`data/runs/`, and `data/fog_run.json` for the padded run).
 
 | Batch | Scenario | Wall time | Per robot | Max logit drift vs twin | Fog job |
 |---|---|---|---|---|---|
@@ -54,9 +54,10 @@ Every row ran on the Fog and was checked against the plaintext twin (`data/runs/
 | N = 50 | baseline | 3.35 s | 67 ms | 1.2e-7 | `f8cc09b4…` |
 | N = 50 | thermal spike on R042 | 3.37 s | 67 ms | 1.2e-7 | `804f3828…` |
 | N = 200 | baseline | 6.53 s | 33 ms | 1.1e-7 | `f8252dbe…` |
+| N = 200 | baseline, **padded client** | 6.23 s | 31 ms | 1.3e-7 | `d28b21df…` |
 | N = 200 | thermal spike on R042 | 6.00 s | 30 ms | 1.2e-7 | `52ee033d…` |
 
-Each row is a single Fog run, encrypted before the client began padding to 32,768 slots. Wall time covers upload, Fog compute and the result download, and the first
+Each row is a single Fog run. The padded-client row is the first run after the client began padding to 32,768 slots; the other rows were encrypted before that change. Wall time covers upload, Fog compute and the result download, and the first
 run of a session also includes Fog provisioning. Runs differ by a few seconds from queue and network variance,
 so the table does not show an effect of batch size. The scaling measurement is the benchmark below.
 
@@ -86,7 +87,7 @@ The data flow is the [architecture diagram](#architecture) above.
   multiply per feature.
 - **Packing:** 10 feature ciphertexts in (one robot per slot), 1 ciphertext of logits out.
 - **Security parameters:** N = 65,536 and Q = 57 + 42 + 42 = 141 bits. The HE Standard's 128-bit limit at this N
-  is log₂QP ≤ 1,770, and the key-switching modulus adds to QP. `HEStd_NotSet` only pins the hardware ring size;
+  is log₂QP ≤ 1,747 (uniform ternary secret, per OpenFHE's `stdlatticeparms.cpp`), and the key-switching modulus adds to QP. `HEStd_NotSet` only pins the hardware ring size;
   it is not a security review.
 - **Comparisons stay off the Fog:** sigmoid and thresholds run after decryption, so the circuit has
   no approximated comparisons and matches the plaintext twin to ~1e-7.
@@ -111,13 +112,13 @@ utilization, failure rates) and pricing leverage for an insurer.
 - Telemetry is simulated, not from a real fleet; the model is a degree-2 polynomial, not deep learning.
 - Vendor model weights are plaintext on the server, visible to the hardware operator.
 - The batch size may be visible to the server. The client now pads every batch to 32,768 slots
-  (`fhe/client.cpp`), so the ciphertext shape no longer depends on N. This is checked locally (CPU and simulator
-  parity) but not yet on the Fog: the saved Fog runs were encrypted before this change.
+  (`fhe/client.cpp`), so the ciphertext shape no longer depends on N. This is verified on the Fog
+  (N = 200, 6.23 s, drift 1.3e-7, job `d28b21df…`, `data/fog_run.json`); the other results-table rows were encrypted before this change.
 - The model weights (`data/model.json`) sit on the operator's side in this repo so the plaintext twin can
   run. In a real deployment they stay with the vendor.
 - The insurer trusts the operator's reported index; production would need attestation or verifiable
   decryption.
-- Security: N = 65,536 and Q = 141 bits, against the HE Standard 128-bit limit of log₂QP ≤ 1,770. This is
+- Security: N = 65,536 and Q = 141 bits, against the HE Standard 128-bit classical limit of log₂QP ≤ 1,747 (OpenFHE `stdlatticeparms.cpp`). This is
   not a production security review.
 
 ## Demo: four-view trust-boundary dashboard

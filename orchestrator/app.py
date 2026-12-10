@@ -623,7 +623,7 @@ else:
             f'<div class="kpi-label">Lattice Security Parameters</div>'
             f'<div class="kpi-val">CKKS · N = 65,536 · depth 2</div>'
             f'<div class="kpi-sub">Ciphertext modulus Q = 57 + 42 + 42 = 141 bits. The HE Standard 128-bit limit '
-            f'at this N is log₂QP ≤ 1,770 (the key-switching modulus adds to QP). '
+            f'at this N is log₂QP ≤ 1,747 (the key-switching modulus adds to QP). '
             f'HEStd_NotSet only pins the hardware ring size; it is not a security review.</div>'
             f'</div>',
             unsafe_allow_html=True,

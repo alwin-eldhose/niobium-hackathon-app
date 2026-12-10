@@ -1,9 +1,11 @@
 {
   "mode": "fog",
   "n_robots": 200,
-  "wall_time_s": 6.135,
-  "server_seconds": 4.75,
+  "wall_time_s": 6.233,
+  "server_seconds": 4.841,
   "ciphertext_bytes": 31467190,
-  "max_logit_drift": 1.123999999741443e-07,
-  "fog_job_id": "d024413f-9b99-4f9f-b76c-27fdafc8b24e"
+  "max_logit_drift": 1.2679999999987146e-07,
+  "fog_job_id": "d28b21df-2939-47d6-a309-c800c3954f10",
+  "batch": "data/batch_standardized.csv",
+  "reference": "data/reference_scores.csv"
 }
