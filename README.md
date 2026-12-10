@@ -16,9 +16,9 @@ Every row ran on the Fog and was checked against the plaintext twin (`data/runs/
 |---|---|---|---|---|---|
 | N = 1 | baseline | 3.71 s | 3,713 ms | 1.1e-8 | `b437ab85…` |
 | N = 1 | thermal spike on R042 | 3.72 s | 3,718 ms | 1.3e-7 | `1ebe841a…` |
-| N = 50 | baseline | 6.15 s | 123 ms | 1.0e-7 | `66a4613e…` |
+| N = 50 | baseline | 3.35 s | 67 ms | 1.2e-7 | `f8cc09b4…` |
 | N = 50 | thermal spike on R042 | 3.37 s | 67 ms | 1.2e-7 | `804f3828…` |
-| N = 200 | baseline | 7.81 s | 39 ms | 9.7e-8 | `c5307227…` |
+| N = 200 | baseline | 6.53 s | 33 ms | 1.1e-7 | `f8252dbe…` |
 | N = 200 | thermal spike on R042 | 6.00 s | 30 ms | 1.2e-7 | `52ee033d…` |
 
 Each row is a single Fog run, encrypted before the client began padding to 32,768 slots. Wall time covers upload, Fog compute and the result download, and the first
@@ -93,35 +93,24 @@ utilization, failure rates) and pricing leverage for an insurer.
 - Security: N = 65,536 and Q = 141 bits, against the HE Standard 128-bit limit of log₂QP ≤ 1,770. This is
   not a production security review.
 
-## Demo: Glass-Box orchestrator
+## Demo: four-view trust-boundary dashboard
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install streamlit pandas numpy
-.venv/bin/streamlit run orchestrator/app.py          # http://localhost:8501
+./demo.sh          # creates .venv on first run, opens http://localhost:8501
 ```
 
-A guided, click-through dashboard:
+Pick a view from the top bar. Each view shows only what that party can see:
 
-- **Three steps:** ① fleet size (N = 1 / 50 / 200) · ② 🔥 thermal spike on robot R042 ·
-  ③ run mode (**Saved Fog™**, **Live Fog™**, **Plaintext twin**). **🚀 Dispatch to Fog™** runs a
-  live encrypted job (live mode only, ~10–60 s).
-- **👁️ View as:** switch between **Glass box** (all parties side by side), **Operator**, **Fog vendor**
-  and **Insurer**. Each view shows only what that party can see: the vendor sees ciphertext bytes and
-  🔒 slots, the insurer sees only the Fleet Risk Index and tier.
-- **KPI cards** (Glass box / Operator): robots per batch, Fog™ wall time, twin parity, insurer index.
-- **Click a robot** in the operator table to see its failure risk and top risk drivers; raw readings
-  fold out below.
-- **Actions:** top work orders as cards, the rest and the parity details in pop-ups, plus the human
-  review queue.
-- **📊 Benchmark & threat model** (collapsed): per-robot time at N = 1 / 50 / 200 and the threat matrix.
+- **🏭 Warehouse Operator** (holds the secret key): fleet health and automated actions, top robots by
+  status, and raw telemetry with out-of-range readings highlighted against the model's normal range.
+- **☁️ AI Vendor (Niobium Fog™)**: ciphertext only. Payload inspection shows the redacted fields next to the
+  encrypted bytes it actually receives.
+- **🛡️ Robotics Insurer**: one Fleet Risk Index, its tier and discount, as the JSON payload it receives.
+- **🔬 Judge Proof: Parity & Speed**: plaintext-twin parity, batch scaling, and the privacy limits.
 
-**Saved Fog™** (the default) replays the real Fog executions in `data/runs/`, so the demo works even if
-the Fog queue is slow. Slides with the 3-minute script in the speaker notes:
-https://claude.ai/artifact/4WLYWmCn4Y3U3FnLc9syut
-
-**3-minute script:** 0:00 the question and who is protected · 0:30 toggle the thermal spike, then switch
-"View as" Operator → Fog vendor → Insurer · 1:30 twin parity card and top-5 table · 2:00 open Benchmark: N = 1 vs 200
-vs 32,768 · 2:30 threat model and limitations.
+Operator controls: **🔥 Simulate Thermal Spike on Robot #42**, fleet size **N = 1 / 50 / 200**, and
+**🚀 Encrypt & Run Fleet Health Check on Fog™** (a live encrypted run, roughly 10–60 s). By default the
+dashboard replays the saved Fog executions in `data/runs/`, so the demo still works if the Fog queue is slow.
 
 ## Run the encrypted pipeline
 
@@ -146,7 +135,7 @@ tolerance 1e-3). If a run aborts after `fog submit`, check `./vm.sh "fog list | 
 |---|---|
 | `fhe/` | C++ client (keygen + encrypt), server (encrypted circuit, Fog-instrumented), decrypt, parity check |
 | `model/` | Telemetry simulator and degree-2 logistic model trainer |
-| `orchestrator/app.py` | Glass-Box interactive dashboard |
+| `orchestrator/app.py` | Four-view trust-boundary dashboard (Operator / AI Vendor / Insurer / Judge Proof) |
 | `orchestrator/pipeline.py` | ingest → dispatch → decide → act, policy thresholds, insurer index |
 | `orchestrator/runs.py` | Builds demo batches, dispatches them encrypted, saves Fog executions |
 | `orchestrator/CONTRACTS.md` | File contracts between model, FHE and orchestrator |
