@@ -18,3 +18,7 @@ server_home/
 __pycache__/
 
 .DS_Store
+
+# Locally installed design skill (not part of the project)
+/.agents/
+skills-lock.json
