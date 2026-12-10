@@ -3,7 +3,6 @@
 > **An AI vendor predicts which robots will fail, without ever seeing the fleet's data.**
 > Built on OpenFHE (CKKS) and run on the Niobium Fog™ FPGA.
 
-🎬 **Demo video (under 2 min, AI voiceover, includes a live Fog run):** [docs/FleetGuard_demo.mp4](docs/FleetGuard_demo.mp4)
 
 ## One-page summary
 
