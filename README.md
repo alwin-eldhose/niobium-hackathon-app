@@ -90,7 +90,7 @@ sets up the screen and shows what to say:
 
 Outside the tour, **👁️ View as** switches between Glass box, Operator, Fog vendor and Insurer. **Saved
 Fog™** replays the real runs in `data/runs/` so the demo never waits on the queue; **Live Fog™**
-dispatches a fresh encrypted job. Slides: https://claude.ai/artifact/4WLYWmCn4Y3U3FnLc9syut
+dispatches a fresh encrypted job.
 
 ## How it works
 
