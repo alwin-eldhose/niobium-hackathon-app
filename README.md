@@ -80,11 +80,12 @@ utilization, failure rates) and pricing leverage for an insurer.
 ## Demo: Glass-Box orchestrator
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install streamlit pandas numpy
-.venv/bin/streamlit run orchestrator/app.py          # http://localhost:8501
+./demo.sh          # creates .venv on first run, opens http://localhost:8501
 ```
 
-A guided, click-through dashboard:
+Press **🎬 Start demo tour**: six steps (Meet FleetGuard → operator → thermal spike on R042 → vendor view →
+insurer view → correctness and scale). Each **Next →** sets up the screen and shows what to say.
+Outside the tour, the dashboard is fully click-through:
 
 - **Three steps:** ① fleet size (N = 1 / 50 / 200) · ② 🔥 thermal spike on robot R042 ·
   ③ run mode (**Saved Fog™**, **Live Fog™**, **Plaintext twin**). **🚀 Dispatch to Fog™** runs a
