@@ -5,7 +5,7 @@ import json, math, pathlib
 import pandas as pd
 
 DATA = pathlib.Path(__file__).resolve().parent.parent / "data"
-HIGH, GRAY = 0.75, 0.40
+HIGH, GRAY = 0.75, 0.45
 INSURER_CUTOFF = 0.5
 ID_COLS = ("robot_id", "window_id")
 
@@ -39,28 +39,28 @@ def dispatch(batch, model, data=DATA):
         return scores, {**run, "source": run.get("mode", "fog")}
     return plaintext_score(batch, model), {"source": "stand-in (plaintext)"}
 
-def decide(scores):
+def decide(scores, high=HIGH, gray=GRAY):
     df = scores.copy()
     df["p_fail"] = df["logit"].map(lambda l: 1 / (1 + math.exp(-l)))
-    df["tier"] = df["p_fail"].map(lambda p: "high" if p >= HIGH else "gray" if p >= GRAY else "healthy")
+    df["tier"] = df["p_fail"].map(lambda p: "high" if p >= high else "gray" if p >= gray else "healthy")
     return df
 
-def act(decided):
+def act(decided, cutoff=INSURER_CUTOFF):
     high = decided[decided.tier == "high"].sort_values("p_fail", ascending=False)
     gray = decided[decided.tier == "gray"].sort_values("p_fail", ascending=False)
     work_orders = [{"ticket": f"WO-{i+1:03d}", "robot_id": r.robot_id, "p_fail": round(r.p_fail, 3),
                     "action": "Schedule maintenance within 24h"} for i, r in enumerate(high.itertuples())]
     escalations = [{"ticket": f"ESC-{i+1:03d}", "robot_id": r.robot_id, "p_fail": round(r.p_fail, 3),
                     "action": "Technician review"} for i, r in enumerate(gray.itertuples())]
-    index = 100 * (decided.p_fail > INSURER_CUTOFF).mean()   # team plan: share with prob > 0.5
+    index = 100 * (decided.p_fail > cutoff).mean()   # team plan: share with prob > 0.5
     pct_high = 100 * (decided.tier == "high").mean()
-    discount = 15 if index < 10 else 12 if index < 15 else 8 if index < 20 else 0
+    tier, discount = ("A", 12) if index < 15 else ("B", 6) if index < 25 else ("C", 0)
     insurer = {"fleet_risk_index": round(index, 1), "pct_high_risk": round(pct_high, 1),
-               "n_robots": len(decided), "premium_discount_pct": discount}
+               "n_robots": len(decided), "premium_discount_pct": discount, "tier": tier}
     return work_orders, escalations, insurer
 
-def parity(scores, data=DATA):
-    ref = data / "reference_scores.csv"
+def parity(scores, data=DATA, ref=None):
+    ref = data.parent / ref if ref else data / "reference_scores.csv"
     if not ref.exists():
         return None
     refdf = pd.read_csv(ref)
@@ -71,10 +71,12 @@ def parity(scores, data=DATA):
 def run(data=DATA):
     batch, model = ingest(data)
     scores, meta = dispatch(batch, model, data)
+    if meta.get("batch") and (data.parent / meta["batch"]).exists():   # a scenario run
+        batch = pd.read_csv(data.parent / meta["batch"])
     decided = decide(scores)
     wo, esc, ins = act(decided)
     return {"batch": batch, "model": model, "meta": meta, "decided": decided,
-            "work_orders": wo, "escalations": esc, "insurer": ins, "max_drift": parity(scores, data)}
+            "work_orders": wo, "escalations": esc, "insurer": ins, "max_drift": parity(scores, data, meta.get("reference"))}
 
 if __name__ == "__main__":
     r = run()
