@@ -3,10 +3,12 @@
 set -euo pipefail
 MODE="${1:-sim}"
 KEYS=run/keys
+BATCH="${BATCH:-data/batch_standardized.csv}"   # scenario runs pass their own batch
+export REF="${REF:-data/reference_scores.csv}"
 mkdir -p run
 cmake -S fhe -B fhe/build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build fhe/build -j >/dev/null
 python3 fhe/prepare.py data/model.json run/model.txt
-rm -rf "$KEYS" && ./fhe/build/fleet_client data/batch_standardized.csv "$KEYS"
+rm -rf "$KEYS" && ./fhe/build/fleet_client "$BATCH" "$KEYS"
 JOB=""
 T0=$(date +%s.%N)
 case "$MODE" in
@@ -18,4 +20,4 @@ case "$MODE" in
 esac
 T1=$(date +%s.%N)
 ./fhe/build/fleet_decrypt "$KEYS" data/scores.csv
-python3 fhe/compare.py "$MODE" "$(python3 -c "print($T1 - $T0)")" "$KEYS" "$JOB"
+BATCH="$BATCH" python3 fhe/compare.py "$MODE" "$(python3 -c "print($T1 - $T0)")" "$KEYS" "$JOB"
