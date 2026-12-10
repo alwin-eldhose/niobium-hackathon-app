@@ -17,6 +17,6 @@ Encrypted circuit (per robot, one robot per slot):
 Decided on the client after decryption (never on the Fog):
 - `p = sigmoid(logit)`
 - `p ≥ 0.75` → **high risk**: maintenance work order
-- `0.40 ≤ p < 0.75` → **gray zone**: human escalation
-- `p < 0.40` → healthy
-- Insurer receives only the fleet index: `FleetRiskIndex = 100 · mean(p)` and `% high risk`.
+- `0.45 ≤ p < 0.75` → **gray zone**: human escalation
+- `p < 0.45` → healthy
+- Insurer receives only the fleet index: `FleetRiskIndex = 100 · share(p > 0.5)`, tier A < 15 (12% discount), B < 25 (6%), else C.
