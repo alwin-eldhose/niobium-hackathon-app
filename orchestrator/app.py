@@ -10,7 +10,8 @@ import runs as rn
 
 st.set_page_config(page_title="FleetGuard", page_icon="🤖", layout="wide")
 st.markdown("""<style>
-.block-container {padding-top:1.2rem; padding-bottom:1rem;}
+.block-container {padding-top:3.2rem; padding-bottom:1rem; max-width:1500px;}
+h4 {font-size:1.15rem !important; margin-bottom:0.3rem !important;}
 .pill {display:inline-block; padding:4px 12px; border-radius:999px; background:#E3F4F1; color:#0E5C52;
        font-weight:600; font-size:0.85rem; margin:2px 4px 2px 0;}
 .badge {display:inline-block; padding:4px 12px; border-radius:6px; background:#1E3A4C; color:#E8F1F4;
@@ -28,19 +29,20 @@ GROUPS = {"f1": "Motor", "f2": "Thermal", "f3": "Bearing", "f4": "Bearing", "f5"
 GRAY_LO = pl.GRAY
 
 # ------------------------------------------------------------------ top control bar
-st.markdown("### 🤖 FleetGuard · encrypted maintenance orchestration on the Niobium Fog™")
+st.markdown("## 🤖 FleetGuard")
+st.caption("Encrypted maintenance orchestration for robot fleets on the Niobium Fog™")
 if "spike" not in st.session_state:
     st.session_state.spike = False
-c1, c2, c3, c4 = st.columns([1, 1.4, 1.8, 1.2])
+c1, c2, c3, c4 = st.columns([1, 1.5, 1.6, 1.1], vertical_alignment="bottom")
 n = c1.selectbox("Batch size", rn.SIZES, index=rn.SIZES.index(200), format_func=lambda x: f"N = {x} robots")
 if c2.button(("✅ Clear thermal spike" if st.session_state.spike else "🔥 Simulate Thermal Spike on Robot #42"),
-             use_container_width=True):
+             width="stretch"):
     st.session_state.spike = not st.session_state.spike
     st.rerun()
 spike = st.session_state.spike
-mode = c3.radio("Run mode", ["Live Fog™ run", "Saved Fog™ execution", "Local plaintext twin"], index=1,
-                horizontal=True)
-dispatch = c4.button("🚀 Dispatch to Fog™", type="primary", use_container_width=True,
+MODES = {"Live Fog™": "Live Fog™ run", "Saved Fog™": "Saved Fog™ execution", "Plaintext twin": "Local plaintext twin"}
+mode = MODES[c3.radio("Run mode", list(MODES), index=1, horizontal=True)]
+dispatch = c4.button("🚀 Dispatch to Fog™", type="primary", width="stretch",
                      disabled=mode != "Live Fog™ run")
 
 if dispatch:
@@ -108,37 +110,40 @@ with k4, st.container(border=True):
 col1, col2, col3 = st.columns([1.25, 1.1, 1.15])
 
 with col1:
-    st.markdown("#### ① Fleet Operator · client")
+    st.markdown("#### ① Fleet Operator (client)")
     st.markdown('<span class="badge">🔑 Holds secret key · Standardized & encrypted locally</span>',
                 unsafe_allow_html=True)
     tbl = decided.merge(batch, on=["robot_id", "window_id"]).sort_values("p_fail", ascending=False)
     if spike:
         tbl = pd.concat([tbl[tbl.robot_id == rn.SPIKE_ROBOT], tbl[tbl.robot_id != rn.SPIKE_ROBOT]])
-    rename = {f: NAMES[int(f[1:]) - 1] for f in SHOW_FEATS}
-    rename.update({"robot_id": "Robot", "p_fail": "Risk"})
-    view = tbl[["robot_id", "p_fail"] + SHOW_FEATS].rename(columns=rename)
+    SHORT = {"f2": "Temp slope", "f3": "Bearing vib", "f5": "Batt max T", "f7": "V sag"}
+    rename = dict(SHORT, robot_id="Robot", p_fail="Risk")
+    view = tbl[["robot_id", "p_fail"] + list(SHORT)].rename(columns=rename)
 
     def hl(row):
         on = spike and row["Robot"] == rn.SPIKE_ROBOT
         return ["background-color:#FBD9B5; font-weight:600" if on else ""] * len(row)
 
     st.dataframe(view.style.apply(hl, axis=1).format(precision=2), height=380, hide_index=True,
-                 column_config={"Risk": st.column_config.ProgressColumn("Risk", min_value=0.0, max_value=1.0,
-                                                                        format="%.2f")})
-    st.caption("Values are z-scores of each robot's telemetry window"
+                 width="stretch",
+                 column_config={"Robot": st.column_config.TextColumn(width="small"),
+                                "Risk": st.column_config.ProgressColumn("Risk", min_value=0.0, max_value=1.0,
+                                                                        format="%.2f", width="small")})
+    st.caption("Feature values are z-scores of each robot's telemetry window (10 features; 4 shown)"
                + (". 🔥 R042: +4σ motor temp slope, battery max temp and battery temp slope." if spike else "."))
 
 with col2:
-    st.markdown("#### ② Niobium Fog™ · vendor server")
+    st.markdown("#### ② Niobium Fog™ (vendor)")
     st.markdown('<span class="pill">CKKS</span><span class="pill">Degree-2 poly</span><span class="pill">Depth 2</span>'
                 '<span class="pill">SIMD packed</span><span class="pill">N = 65,536</span>', unsafe_allow_html=True)
     st.markdown("**Payload inspector**")
     if source == "fog" and run.get("ciphertext_in"):
         cin, cout = run["ciphertext_in"], run["ciphertext_out"]
         st.caption(f"⬆️ In: ct_f0.bin · {cin['bytes'] / 1e6:.1f} MB (one of 10 feature ciphertexts)")
-        st.code("0x" + cin["hex"][:120] + "…", language=None)
+        wrap = lambda h: "\n".join(h[i:i + 40] for i in range(0, 120, 40)) + " …"
+        st.code(wrap(cin["hex"]), language=None)
         st.caption(f"⬇️ Out: ct_result.bin · {cout['bytes'] / 1e6:.1f} MB (all {n} encrypted logits)")
-        st.code("0x" + cout["hex"][:120] + "…", language=None)
+        st.code(wrap(cout["hex"]), language=None)
         st.caption("No sensor values, no robot IDs: the server sees only this.")
     else:
         st.info("Plaintext twin mode: nothing is encrypted or sent.")
@@ -150,7 +155,7 @@ with col2:
                  hide_index=True, height=215)
 
 with col3:
-    st.markdown("#### ③ Actions & Insurer · after decryption")
+    st.markdown("#### ③ Actions & Insurer")
     st.markdown(f"**🛠️ Auto-scheduled work orders** · risk > {pl.HIGH:.2f}")
     w, s = np.array(MODEL["weights"]), np.array(MODEL["square_weights"])
     zb = batch.set_index("robot_id")
@@ -169,8 +174,8 @@ with col3:
     st.markdown(f"{len(esc)} robot{'s' if len(esc) != 1 else ''} flagged for supervisor review"
                 + (": " + ", ".join(e["robot_id"] for e in esc[:8]) if esc else ""))
     with st.container(border=True):
-        st.markdown("**🏦 Insurer portal** &nbsp; <span class='lock'>🔒 Per-robot telemetry & IDs stripped</span>",
-                    unsafe_allow_html=True)
+        st.markdown("**🏦 Insurer portal**")
+        st.markdown("<span class='lock'>🔒 Per-robot telemetry & IDs stripped</span>", unsafe_allow_html=True)
         st.metric("Fleet Risk Index", f"{insurer['fleet_risk_index']:g} / 100")
         st.caption(f"Tier {insurer['tier']} · {insurer['premium_discount_pct']}% premium discount eligible · "
                    f"share of robots with risk > {pl.INSURER_CUTOFF:.1f}")
