@@ -1,0 +1,64 @@
+{
+  "feature_names": [
+    "motor_current_rms",
+    "motor_temp_c",
+    "bearing_vibration_rms",
+    "battery_temp_c",
+    "battery_soc_drop_rate",
+    "torque_ripple",
+    "imu_drift",
+    "lidar_dropout_rate",
+    "duty_cycle",
+    "wheel_slip"
+  ],
+  "weights": [
+    0.25,
+    0.55,
+    0.65,
+    0.45,
+    0.2,
+    0.5,
+    0.15,
+    0.1,
+    0.1,
+    0.1
+  ],
+  "square_weights": [
+    0.02,
+    0.06,
+    0.08,
+    0.05,
+    0.02,
+    0.05,
+    0.01,
+    0.01,
+    0.01,
+    0.01
+  ],
+  "bias": -3.2,
+  "scaler_mean": [
+    12.0,
+    55.0,
+    0.8,
+    32.0,
+    1.5,
+    0.05,
+    0.02,
+    0.01,
+    0.6,
+    0.03
+  ],
+  "scaler_std": [
+    2.0,
+    6.0,
+    0.2,
+    4.0,
+    0.4,
+    0.015,
+    0.008,
+    0.006,
+    0.15,
+    0.01
+  ],
+  "_placeholder": true
+}

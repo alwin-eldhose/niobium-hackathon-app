@@ -31,7 +31,7 @@ def dispatch(batch, model, data=DATA):
     if fog.exists():
         scores = pd.read_csv(fog)
         run = json.loads((data / "fog_run.json").read_text()) if (data / "fog_run.json").exists() else {}
-        return scores, {"source": "fog", **run}
+        return scores, {**run, "source": run.get("mode", "fog")}
     return plaintext_score(batch, model), {"source": "stand-in (plaintext)"}
 
 def decide(scores):

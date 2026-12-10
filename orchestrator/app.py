@@ -18,7 +18,11 @@ r = pl.run()
 meta, model = r["meta"], r["model"]
 if model.get("_placeholder"):
     st.warning("Placeholder data and model: replace data/ with Role B's files.")
-if meta["source"] != "fog":
+if meta["source"] == "fog":
+    st.success(f"Scores decrypted from a real Niobium Fog run (job {meta.get('fog_job_id','')}).")
+elif meta["source"] in ("cpu", "sim"):
+    st.info(f"Scores from the encrypted {meta['source'].upper()} run, not yet the Fog.")
+else:
     st.info("Scores come from the plaintext stand-in. Drop Role A's decrypted Fog output "
             "into data/scores.csv to switch to the encrypted run.")
 
@@ -44,7 +48,7 @@ with op:
 # ---- Fog view: what the server actually sees --------------------------------
 with fog:
     st.subheader("2 · The Fog (sees only ciphertext)")
-    ct_path = os.environ.get("FLEETGUARD_CT")
+    ct_path = os.environ.get("FLEETGUARD_CT") or str(pl.DATA.parent / "run/keys/ct_f0.bin")
     if ct_path and pathlib.Path(ct_path).exists():
         raw = pathlib.Path(ct_path).read_bytes()
         st.code(raw[:256].hex(" ", 2), language=None)
@@ -64,6 +68,9 @@ with fog:
               delta="match" if drift is not None and drift < 1e-3 else None)
     st.caption("Circuit: bias + Σ wᵢ·fᵢ + Σ sᵢ·fᵢ² (depth 2). "
                "Sigmoid and thresholds run on the operator side after decryption.")
+    if meta.get("server_seconds"):
+        st.caption(f"Encrypted compute + transfer on the Fog: {meta['server_seconds']:.2f} s · "
+                   f"{meta.get('ciphertext_bytes', 0)/1e6:.0f} MB of ciphertext in, one ciphertext out.")
     if meta.get("fog_job_id"):
         st.caption(f"Fog job: {meta['fog_job_id']}")
 
@@ -87,3 +94,19 @@ with act:
     st.caption(f"{ins['pct_high_risk']}% of {ins['n_robots']} robots high risk. "
                "No per-robot scores, routes or telemetry. In production the operator "
                "attaches a signed digest of the batch so the index can't be faked.")
+
+# ---- Batch scaling on the Fog ------------------------------------------------
+bench_path = pl.DATA / "bench.json"
+if bench_path.exists():
+    st.divider()
+    st.subheader("Batch scaling on the Fog: same ciphertexts, more robots")
+    b = pd.DataFrame(json.loads(bench_path.read_text()))
+    b["per_robot_ms"] = (1000 * b.wall_time_s / b.n_robots).round(3)
+    c1, c2 = st.columns([1, 1.4])
+    c1.dataframe(b.rename(columns={"n_robots": "Robots", "wall_time_s": "Wall time (s)",
+                                   "server_seconds": "Fog run (s)", "per_robot_ms": "Per robot (ms)"}),
+                 hide_index=True)
+    c2.bar_chart(b.assign(Robots=b.n_robots.astype(str)).set_index("Robots")["per_robot_ms"],
+                 y_label="ms per robot")
+    st.caption("One CKKS ciphertext holds 32,768 slots, one robot per slot, so the Fog does the "
+               "same work for 1 robot or a whole fleet; wall time includes upload and replay.")

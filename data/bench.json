@@ -1,0 +1,22 @@
+[
+  {
+    "n_robots": 1,
+    "wall_time_s": 5.752,
+    "server_seconds": 4.5863
+  },
+  {
+    "n_robots": 200,
+    "wall_time_s": 3.309,
+    "server_seconds": 2.16177
+  },
+  {
+    "n_robots": 4096,
+    "wall_time_s": 3.114,
+    "server_seconds": 2.17673
+  },
+  {
+    "n_robots": 32768,
+    "wall_time_s": 3.127,
+    "server_seconds": 2.18298
+  }
+]
