@@ -1,12 +1,46 @@
 # FleetGuard — encrypted predictive maintenance for robot fleets
 
-**Would you send your fleet's telemetry to your insurer?**
+> **An AI vendor predicts which robots will fail, without ever seeing the fleet's data.**
+> Built on OpenFHE (CKKS) and run on the Niobium Fog™ FPGA.
 
-Warehouse robots, AMRs and drones stream motor, battery and IMU telemetry that reveals fleet size,
-utilization and failure rates. Operators won't hand that to outside maintenance vendors or insurers.
-FleetGuard lets a vendor score every robot's failure risk **on encrypted telemetry** on the Niobium
-Fog™: the operator keeps the key, the vendor's model runs on ciphertext, and the insurer receives one
-fleet-level number.
+## One-page summary
+
+**Problem.** Warehouse robots, AMRs and drones stream motor, battery and IMU telemetry. Predictive
+maintenance on that data prevents breakdowns, but the telemetry also reveals fleet size, utilization and
+failure rates. Operators won't hand it to an outside AI vendor, and certainly not to their insurer, so the
+fleets that would benefit most get no predictive maintenance.
+
+**Solution.** The operator encrypts its telemetry and keeps the only key. The vendor's failure model runs
+**on the ciphertext** on the Niobium Fog™, and only encrypted scores come back. The operator decrypts them
+and gets per-robot risk and automatic work orders. The insurer receives **one fleet-level number**, the
+Fleet Risk Index, and nothing about any single robot.
+
+| Judging criterion | What FleetGuard shows |
+|---|---|
+| **Business / real-world value** | Fewer unplanned breakdowns (work orders before failure), a model vendor that can sell to privacy-sensitive fleets, and an insurer that can price risk without collecting telemetry. Three parties, each better off. |
+| **Novelty** | One encrypted pass serves three parties with three different views. The whole fleet shares the same ciphertexts, so cost per robot falls from 3.1 s (1 robot) to **0.097 ms** (32,768 robots in 3.2 s). The model was designed for the circuit (depth 2, no bootstrapping, nonlinear steps after decryption), so the Fog matches plaintext to ~1e-7. |
+| **Runs on the Fog** | Every result below is a real Fog™ job (job IDs listed), and each one matches the plaintext twin: max logit drift ~1e-7, every work-order / review / healthy decision identical. |
+| **Privacy model** | **Who:** the fleet operator. **What, from whom:** raw telemetry, robot IDs and per-robot risk are hidden from the AI vendor and the insurer. **Why:** that data is competitive intelligence and grounds for repricing insurance; without protection it is never shared. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph OP["🏭 Fleet operator (holds the secret key)"]
+        T["Robot telemetry<br/>10 features per robot window"] --> E["z-score + encrypt<br/>CKKS, 1 robot per slot"]
+        D["Decrypt logits<br/>sigmoid + thresholds"] --> WO["🛠️ Work order (p > 0.75)<br/>🟡 Human review (0.45–0.75)"]
+        D --> IDX["Fleet Risk Index<br/>= 100 · share(p > 0.5)"]
+    end
+    subgraph FOG["☁️ Niobium Fog™ FPGA (AI vendor's model)"]
+        M["logit = b + Σ zᵢ·(wᵢ + sᵢ·zᵢ)<br/>depth 2, every robot at once"]
+    end
+    subgraph INS["🛡️ Insurer (no keys)"]
+        P["One number<br/>tier + discount derived from it"]
+    end
+    E -- "10 ciphertexts (31 MB) + eval key (11 MB)" --> M
+    M -- "1 result ciphertext (1.1 MB)" --> D
+    IDX -- "Fleet Risk Index" --> P
+```
 
 ## Results (real Niobium Fog™ runs)
 
@@ -44,15 +78,7 @@ returned is one 1.1 MB result ciphertext.
 
 ## How it works
 
-```
-Fleet operator (secret key)              Niobium Fog™ (vendor model)          Insurer
-10 health features per robot window  ->  logit = b + Σ wᵢ·zᵢ + sᵢ·zᵢ²   ->    (nothing)
-z-score, encrypt: 1 robot per slot       on ciphertext, depth 2
-decrypt · sigmoid · thresholds       <-  1 ciphertext of encrypted logits
-  p > 0.75       work order (mock CMMS)
-  0.45–0.75      human review queue
-Fleet Risk Index = 100 · share(p > 0.5)  --------------------------------->  one number
-```
+The data flow is the [architecture diagram](#architecture) above.
 
 - **Scheme:** CKKS, ring dimension 65,536 (required by the Niobium hardware), multiplicative depth 2,
   42-bit scaling, no bootstrapping. Evaluated as `zᵢ·(wᵢ + sᵢ·zᵢ)`: one plaintext and one ciphertext
