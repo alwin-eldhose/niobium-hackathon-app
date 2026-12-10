@@ -101,12 +101,7 @@ Outside the tour, the dashboard is fully click-through:
 - **📊 Benchmark & threat model** (collapsed): per-robot time at N = 1 / 50 / 200 and the threat matrix.
 
 **Saved Fog™** (the default) replays the real Fog executions in `data/runs/`, so the demo works even if
-the Fog queue is slow. Slides with the 3-minute script in the speaker notes:
-https://claude.ai/artifact/4WLYWmCn4Y3U3FnLc9syut
-
-**3-minute script:** 0:00 the question and who is protected · 0:30 toggle the thermal spike, then switch
-"View as" Operator → Fog vendor → Insurer · 1:30 twin parity card and top-5 table · 2:00 open Benchmark: N = 1 vs 200
-vs 32,768 · 2:30 threat model and limitations.
+the Fog queue is slow.
 
 ## Run the encrypted pipeline
 
