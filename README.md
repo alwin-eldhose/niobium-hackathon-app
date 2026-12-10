@@ -84,24 +84,27 @@ python3 -m venv .venv && .venv/bin/pip install streamlit pandas numpy
 .venv/bin/streamlit run orchestrator/app.py          # http://localhost:8501
 ```
 
-One screen, built around the judging rubric:
+A guided, click-through dashboard:
 
-- **Top bar:** batch size (N = 1 / 50 / 200), **🔥 Simulate Thermal Spike on Robot #42**, run mode
-  (**Live Fog™**, **Saved Fog™**, **Plaintext twin**) and **🚀 Dispatch to Fog™** (live mode, ~10–60 s).
-- **KPI cards:** fleet size batched · total wall time and per-robot time vs N = 1 · twin parity and
-  decision agreement · insurer Fleet Risk Index and tier.
-- **① Operator:** telemetry table, R042 highlighted after the spike, "standardized & encrypted locally".
-- **② Fog™:** circuit pills, payload inspector (real ciphertext bytes in and out), top-5 parity table.
-- **③ Actions & insurer:** auto-scheduled work orders with inspection type, human review queue, and an
-  isolated insurer card ("per-robot telemetry & IDs stripped").
-- **📊 Benchmark & threat model:** per-robot wall time at N = 1 / 50 / 200 and the threat matrix.
+- **Three steps:** ① fleet size (N = 1 / 50 / 200) · ② 🔥 thermal spike on robot R042 ·
+  ③ run mode (**Saved Fog™**, **Live Fog™**, **Plaintext twin**). **🚀 Dispatch to Fog™** runs a
+  live encrypted job (live mode only, ~10–60 s).
+- **👁️ View as:** switch between **Glass box** (all parties side by side), **Operator**, **Fog vendor**
+  and **Insurer**. Each view shows only what that party can see: the vendor sees ciphertext bytes and
+  🔒 slots, the insurer sees only the Fleet Risk Index and tier.
+- **KPI cards** (Glass box / Operator): robots per batch, Fog™ wall time, twin parity, insurer index.
+- **Click a robot** in the operator table to see its failure risk and top risk drivers; raw readings
+  fold out below.
+- **Actions:** top work orders as cards, the rest and the parity details in pop-ups, plus the human
+  review queue.
+- **📊 Benchmark & threat model** (collapsed): per-robot time at N = 1 / 50 / 200 and the threat matrix.
 
 **Saved Fog™** (the default) replays the real Fog executions in `data/runs/`, so the demo works even if
 the Fog queue is slow. Slides with the 3-minute script in the speaker notes:
 https://claude.ai/artifact/4WLYWmCn4Y3U3FnLc9syut
 
-**3-minute script:** 0:00 the question and who is protected · 0:30 click the thermal spike, walk the
-three columns left to right · 1:30 twin parity card and top-5 table · 2:00 open Benchmark: N = 1 vs 200
+**3-minute script:** 0:00 the question and who is protected · 0:30 toggle the thermal spike, then switch
+"View as" Operator → Fog vendor → Insurer · 1:30 twin parity card and top-5 table · 2:00 open Benchmark: N = 1 vs 200
 vs 32,768 · 2:30 threat model and limitations.
 
 ## Run the encrypted pipeline
@@ -127,7 +130,7 @@ tolerance 1e-3). If a run aborts after `fog submit`, check `./vm.sh "fog list | 
 |---|---|
 | `fhe/` | C++ client (keygen + encrypt), server (encrypted circuit, Fog-instrumented), decrypt, parity check |
 | `model/` | Telemetry simulator and degree-2 logistic model trainer |
-| `orchestrator/app.py` | Glass-Box single-screen demo |
+| `orchestrator/app.py` | Glass-Box interactive dashboard |
 | `orchestrator/pipeline.py` | ingest → dispatch → decide → act, policy thresholds, insurer index |
 | `orchestrator/runs.py` | Builds demo batches, dispatches them encrypted, saves Fog executions |
 | `orchestrator/CONTRACTS.md` | File contracts between model, FHE and orchestrator |
