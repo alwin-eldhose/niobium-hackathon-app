@@ -22,3 +22,7 @@ __pycache__/
 # Locally installed design skill (not part of the project)
 /.agents/
 skills-lock.json
+
+# FleetGuard build output, keys, ciphertexts and traces stay on the VM
+fhe/build/
+run/
