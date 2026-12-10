@@ -1,0 +1,21 @@
+{
+  "mode": "fog",
+  "n_robots": 1,
+  "wall_time_s": 3.713,
+  "server_seconds": 2.202,
+  "ciphertext_bytes": 31467190,
+  "max_logit_drift": 1.140000005506181e-08,
+  "fog_job_id": "b437ab85-bc99-4fca-9eeb-562c4e42b3ff",
+  "batch": "data/whatif_batch.csv",
+  "reference": "data/whatif_reference.csv",
+  "n": 1,
+  "spike": false,
+  "ciphertext_in": {
+    "bytes": 3146719,
+    "hex": "98eeab87f30028bf3c19085d7501ee5d72aa500ccd00d34a6fbde8e8bc00ffd5cdc1be5b0e01475ee46744d10e006bcf638fb4ae4201b9c25604cdfc8b0076b8843f17896c004d7a9c0c08be9e0137dd6de58b393401a448b41bf8f80101425507bf65965c0048f186d8e82f78013283f57eb8ebda007d242725cdfd7a014b65c9b846cd87011390bbe99828df0059327a508870ed003d51ae60f3c5ce011c23"
+  },
+  "ciphertext_out": {
+    "bytes": 1049683,
+    "hex": "8ef0d7af3d00f31c674c4aa82c015199b93385283700000a28edaaf8e401e0fcb909c2922b003eed94dc39ad2c0183c35bdb2104ff0168fa0422de95870082140d2dc5718900f16afcc09ad3170038cfdc0c43159400aecaf8e1cd100b004c3c343358136e000549219f8af3260040ca4ef5c48af0007cbfb53d04454601187c9bac4e346100155f57a49efbe000ac95ebcf60690900be63c4a20c255801371b"
+  }
+}
