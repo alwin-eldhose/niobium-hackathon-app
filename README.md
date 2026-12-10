@@ -1,136 +1,139 @@
-# FleetGuard: encrypted predictive maintenance for robot fleets
+# FleetGuard — encrypted predictive maintenance for robot fleets
 
-> **An AI vendor predicts which robots will fail, without ever seeing the fleet's data.**
-> Built on OpenFHE (CKKS) and run on the Niobium Fog™ FPGA.
+**Would you send your fleet's telemetry to your insurer?**
 
-## One-page summary
+Warehouse robots, AMRs and drones stream motor, battery and IMU telemetry that reveals fleet size,
+utilization and failure rates. Operators won't hand that to outside maintenance vendors or insurers.
+FleetGuard lets a vendor score every robot's failure risk **on encrypted telemetry** on the Niobium
+Fog™: the operator keeps the key, the vendor's model runs on ciphertext, and the insurer receives one
+fleet-level number.
 
-**Problem.** Warehouse robots, AMRs and drones stream motor, battery and vibration telemetry. Predictive
-maintenance on that data prevents breakdowns, but the telemetry also reveals the fleet's size,
-utilization and failure rates. Operators won't hand it to an outside AI vendor, and certainly not to
-their insurer. So the fleets that would benefit most get no predictive maintenance at all.
+## Results (real Niobium Fog™ runs)
 
-**Solution.** The operator encrypts its telemetry and keeps the only key. The vendor's failure model
-runs **on the ciphertext** on the Niobium Fog™, and only encrypted scores come back. The operator
-decrypts them and gets per-robot risk and automatic work orders. The insurer receives **one fleet-level
-risk number** and a premium tier, and nothing about any single robot.
+Every row ran on the Fog and was checked against the plaintext twin (`data/runs/`).
 
-| Judging criterion | What FleetGuard shows |
-|---|---|
-| **Business / real-world value** | Fewer unplanned breakdowns (work orders before failure), a model vendor that can sell to privacy-sensitive fleets, and an insurer that can price risk without collecting telemetry. Three parties, each better off. |
-| **Novelty** | One encrypted pass gives three parties three different views. The whole fleet shares one ciphertext, so cost per robot falls from 3.1 s (1 robot) to **0.097 ms** (32,768 robots in 3.2 s). The model was designed for the circuit (depth 2, no bootstrapping), so the Fog matches plaintext to ~1e-7. |
-| **Runs on the Fog** | Every result below is a real Fog™ job (job IDs listed), and every one matches the plaintext twin: max logit error ~1e-7, 200/200 decisions identical. |
-| **Privacy model** | **Who:** the fleet operator. **What, from whom:** raw telemetry, robot IDs and per-robot risk are hidden from the AI vendor and the insurer. **Why:** that data is competitive intelligence and grounds for repricing insurance; without protection it is never shared. |
-
-## Architecture
-
-```mermaid
-flowchart LR
-    subgraph OP["🔑 Fleet operator (holds the secret key)"]
-        T["Robot telemetry<br/>10 features per robot"] --> E["Standardize + encrypt<br/>CKKS, 1 robot per slot"]
-        D["Decrypt scores<br/>sigmoid + thresholds"] --> WO["🛠️ Work orders (p > 0.75)<br/>🟡 Human review (0.45–0.75)"]
-        D --> IDX["Fleet Risk Index<br/>= share of robots with p > 0.5"]
-    end
-    subgraph FOG["☁️ Niobium Fog™ FPGA: AI vendor's model"]
-        M["logit = b + Σ zᵢ·(wᵢ + sᵢ·zᵢ)<br/>depth 2, all robots at once"]
-    end
-    subgraph INS["🏦 Insurer (no keys)"]
-        P["Risk index + premium tier"]
-    end
-    E -- "10 ciphertexts (~31 MB)" --> M
-    M -- "1 ciphertext of encrypted scores" --> D
-    IDX -- "one number" --> P
-```
-
-| Party | Holds | Sees | Never sees |
-|---|---|---|---|
-| 🔑 Fleet operator | Secret key, raw telemetry | Telemetry, per-robot scores, work orders | (nothing hidden from it) |
-| ☁️ AI vendor on the Fog™ | Evaluation keys, model weights | Ciphertext only | Telemetry, robot IDs, scores, which robots are failing |
-| 🏦 Insurer | No keys | One Fleet Risk Index and tier | Any per-robot data, robot IDs, fleet size |
-
-## Results: real Niobium Fog™ runs
-
-Each row is a Fog job, decrypted and checked against the plaintext twin (`fhe/compare.py`, tolerance 1e-3).
-Wall time is measured around `fog submit`: ciphertext upload, encrypted compute on the FPGA and download.
-
-| Robots | Scenario | Wall time | Per robot | Max error vs twin | Fog job |
+| Batch | Scenario | Wall time | Per robot | Max logit drift vs twin | Fog job |
 |---|---|---|---|---|---|
-| 1 | normal | 3.71 s | 3,713 ms | 1.1e-8 | `b437ab85` |
-| 50 | normal | 3.35 s | 67 ms | 1.2e-7 | `f8cc09b4` |
-| 200 | normal | 6.53 s | 33 ms | 1.1e-7 | `f8252dbe` |
-| 200 | thermal spike on R042 | 6.00 s | 30 ms | 1.2e-7 | `52ee033d` |
+| N = 1 | baseline | 3.71 s | 3,713 ms | 1.1e-8 | `b437ab85…` |
+| N = 50 | baseline | 3.35 s | 67 ms | 1.2e-7 | `f8cc09b4…` |
+| N = 200 | baseline | 7.81 s | 39 ms | 9.7e-8 | `c5307227…` |
+| N = 200 | thermal spike on R042 | 6.00 s | 30 ms | 1.2e-7 | `52ee033d…` |
 
-**Scaling** (`./bench.sh`): one ciphertext has 32,768 slots, so wall time stays flat as the fleet grows.
+Decisions (work order / review / healthy) agree with the plaintext twin for every robot in every run.
 
-| Robots | 1 | 200 | 4,096 | 32,768 |
-|---|---|---|---|---|
-| Wall time | 3.10 s | 2.99 s | 3.73 s | **3.17 s** |
-| Per robot | 3,097 ms | 15 ms | 0.91 ms | **0.097 ms** |
+**Batch scaling** (`./bench.sh`, `data/bench.json`): one CKKS ciphertext holds 32,768 slots, one robot
+per slot, so total wall time stays about flat as the fleet grows.
 
-Fog timings vary by a few seconds from run to run with the queue and the network.
+| Robots | Wall time | Per robot |
+|---|---|---|
+| 1 | 3.10 s | 3,097 ms |
+| 200 | 2.99 s | 15.0 ms |
+| 4,096 | 3.73 s | 0.91 ms |
+| 32,768 | 3.17 s | **0.097 ms** |
 
-**The demo event:** robot R042 overheats (battery and motor temperature climb). Scored again on the Fog,
-its failure risk goes from **5% to 92%**, and a thermal-inspection work order is filed automatically.
-
-## Demo in one command
-
-```bash
-./demo.sh        # creates .venv on first run and opens the dashboard
-```
-
-Press **🎬 Start demo tour** and click **Next →** through six steps, about 3 minutes in all. Each step
-sets up the screen and shows what to say:
-
-1. Meet FleetGuard: the problem and the privacy model
-2. The operator holds the key: every robot's risk, click one to see why
-3. Something goes wrong: thermal spike on R042, 5% to 92%, work order filed
-4. What the vendor sees: ciphertext bytes only
-5. What the insurer sees: one number
-6. Correct, and it scales: 200/200 match, 32,768 robots in ~3 s
-
-Outside the tour, **👁️ View as** switches between Glass box, Operator, Fog vendor and Insurer. **Saved
-Fog™** replays the real runs in `data/runs/` so the demo never waits on the queue; **Live Fog™**
-dispatches a fresh encrypted job. Slides: https://claude.ai/artifact/4WLYWmCn4Y3U3FnLc9syut
+Wall time is end to end from the server side: ~31 MB of ciphertext up, replay on the Fog, the result
+back. Runs vary by a few seconds with job provisioning and the queue.
 
 ## How it works
 
+```
+Fleet operator (secret key)              Niobium Fog™ (vendor model)          Insurer
+10 health features per robot window  ->  logit = b + Σ wᵢ·zᵢ + sᵢ·zᵢ²   ->    (nothing)
+z-score, encrypt: 1 robot per slot       on ciphertext, depth 2
+decrypt · sigmoid · thresholds       <-  1 ciphertext of encrypted logits
+  p > 0.75       work order (mock CMMS)
+  0.45–0.75      human review queue
+Fleet Risk Index = 100 · share(p > 0.5)  --------------------------------->  one number
+```
+
 - **Scheme:** CKKS, ring dimension 65,536 (required by the Niobium hardware), multiplicative depth 2,
-  42-bit scaling, no bootstrapping.
-- **Circuit:** `zᵢ·(wᵢ + sᵢ·zᵢ)` per feature, summed with a bias: one plaintext and one ciphertext
-  multiply per feature. 10 feature ciphertexts in, 1 ciphertext of logits out.
-- **Nonlinear steps stay with the operator:** sigmoid and thresholds run after decryption, so the
-  circuit needs no approximated comparisons and matches the plaintext twin to ~1e-7.
-- **Model:** degree-2 logistic regression (squared terms, no cross terms) trained on 20,000 simulated
-  robot-windows with mechanical and electrical failure modes. Holdout AUC **0.87**.
-- **Policy:** p > 0.75 work order, 0.45–0.75 human review. Insurer tier A (index < 15, 12% discount),
-  B (< 25, 6%), else C.
+  42-bit scaling, no bootstrapping. Evaluated as `zᵢ·(wᵢ + sᵢ·zᵢ)`: one plaintext and one ciphertext
+  multiply per feature.
+- **Packing:** 10 feature ciphertexts in (one robot per slot), 1 ciphertext of logits out.
+- **Comparisons stay off the Fog:** sigmoid and thresholds run after decryption, so the circuit has
+  no approximated comparisons and matches the plaintext twin to ~1e-7.
+- **Model:** `model/train.py` simulates 20,000 robot-windows (two failure modes, mechanical and
+  electrical) and fits a degree-2 logistic regression with no cross terms. Holdout AUC **0.87**.
+  Features: motor current RMS, motor temp slope, bearing vibration RMS, vibration kurtosis, battery max
+  temp, battery temp slope, voltage sag, IMU drift rate, LIDAR dropout rate, torque ripple.
+- **Insurer tiers:** index < 15 → Tier A (12% discount), < 25 → Tier B (6%), else Tier C.
 
-## Limitations
+## Privacy model
 
-- Telemetry is simulated, not from a real fleet; the model is a degree-2 polynomial.
-- Vendor model weights are plaintext on the server, so the hardware operator can see them.
+| Party | Holds | Sees | Never sees |
+|---|---|---|---|
+| **Fleet operator** (client) | Secret key, raw telemetry | Raw telemetry, individual scores, work orders | Nothing hidden from it |
+| **AI maintenance vendor** (Fog™) | Public evaluation keys, model weights | Ciphertext only | Telemetry, scores, which robots are failing |
+| **Robotics insurer** | No keys | One aggregate Fleet Risk Index | Any per-robot data or robot IDs |
+
+**Who is protected:** the fleet operator, whose telemetry is competitive intelligence (throughput,
+utilization, failure rates) and pricing leverage for an insurer.
+
+**Limitations we say out loud**
+- Telemetry is simulated, not from a real fleet; the model is a degree-2 polynomial, not deep learning.
+- Vendor model weights are plaintext on the server, visible to the hardware operator.
 - The batch size is visible to the server (pad to a fixed size to hide it).
-- The insurer trusts the operator's reported index; production would add attestation or verifiable
+- The insurer trusts the operator's reported index; production would need attestation or verifiable
   decryption.
 - `HEStd_NotSet`: demo parameters for the hardware's ring dimension, not a production security review.
+
+## Demo: Glass-Box orchestrator
+
+```bash
+./demo.sh          # creates .venv on first run, opens http://localhost:8501
+```
+
+Press **🎬 Start demo tour**: six steps (Meet FleetGuard → operator → thermal spike on R042 → vendor view →
+insurer view → correctness and scale). Each **Next →** sets up the screen and shows what to say.
+Outside the tour, the dashboard is fully click-through:
+
+- **Three steps:** ① fleet size (N = 1 / 50 / 200) · ② 🔥 thermal spike on robot R042 ·
+  ③ run mode (**Saved Fog™**, **Live Fog™**, **Plaintext twin**). **🚀 Dispatch to Fog™** runs a
+  live encrypted job (live mode only, ~10–60 s).
+- **👁️ View as:** switch between **Glass box** (all parties side by side), **Operator**, **Fog vendor**
+  and **Insurer**. Each view shows only what that party can see: the vendor sees ciphertext bytes and
+  🔒 slots, the insurer sees only the Fleet Risk Index and tier.
+- **KPI cards** (Glass box / Operator): robots per batch, Fog™ wall time, twin parity, insurer index.
+- **Click a robot** in the operator table to see its failure risk and top risk drivers; raw readings
+  fold out below.
+- **Actions:** top work orders as cards, the rest and the parity details in pop-ups, plus the human
+  review queue.
+- **📊 Benchmark & threat model** (collapsed): per-robot time at N = 1 / 50 / 200 and the threat matrix.
+
+**Saved Fog™** (the default) replays the real Fog executions in `data/runs/`, so the demo works even if
+the Fog queue is slow. Slides with the 3-minute script in the speaker notes:
+https://claude.ai/artifact/4WLYWmCn4Y3U3FnLc9syut
+
+**3-minute script:** 0:00 the question and who is protected · 0:30 toggle the thermal spike, then switch
+"View as" Operator → Fog vendor → Insurer · 1:30 twin parity card and top-5 table · 2:00 open Benchmark: N = 1 vs 200
+vs 32,768 · 2:30 threat model and limitations.
 
 ## Run the encrypted pipeline
 
 FHE builds and runs on the event VM through `vm.sh` (see `SETUP.md`):
 
 ```bash
-./vm.sh "./run.sh cpu"     # plain OpenFHE on CPU
-./vm.sh "./run.sh sim"     # Fog simulator
-./vm.sh "./run.sh fog"     # real Niobium Fog™; decrypts and checks parity vs the twin
-./vm.sh "./bench.sh"       # batch scaling on the Fog → data/bench.json
-.venv/bin/python orchestrator/runs.py fog 200 1   # one demo config (N, spike) → data/runs/
-.venv/bin/python model/train.py                   # regenerate the simulated fleet and model
+./vm.sh "./run.sh cpu"                      # plain OpenFHE
+./vm.sh "./run.sh sim"                      # record + local fhetch_sim replay
+./vm.sh "./run.sh fog"                      # record + replay on the Niobium Fog™
+./vm.sh "./bench.sh"                        # batch scaling on the Fog → data/bench.json
+.venv/bin/python orchestrator/runs.py fog 200 1   # one demo config (mode, N, spike) → data/runs/
+.venv/bin/python model/train.py             # regenerate the simulated fleet and model
 ```
+
+Each run decrypts to `data/scores.csv` and checks parity against the plaintext twin (`fhe/compare.py`,
+tolerance 1e-3). If a run aborts after `fog submit`, check `./vm.sh "fog list | sed -n 1,6p"` and
+`fog cancel <id>`.
+
+## Layout
 
 | Path | What |
 |---|---|
-| `fhe/` | C++ client (keygen + encrypt), server (Fog-instrumented circuit), decrypt, parity check |
-| `model/` | Telemetry simulator and model trainer |
-| `orchestrator/` | Dashboard (`app.py`), pipeline and policy, demo-run dispatcher, file contracts |
-| `data/` | Fleet batch, model, plaintext reference, saved Fog runs (`runs/`), benchmark |
-| `run.sh`, `bench.sh`, `demo.sh` | End-to-end run, scaling benchmark, dashboard launcher |
+| `fhe/` | C++ client (keygen + encrypt), server (encrypted circuit, Fog-instrumented), decrypt, parity check |
+| `model/` | Telemetry simulator and degree-2 logistic model trainer |
+| `orchestrator/app.py` | Glass-Box interactive dashboard |
+| `orchestrator/pipeline.py` | ingest → dispatch → decide → act, policy thresholds, insurer index |
+| `orchestrator/runs.py` | Builds demo batches, dispatches them encrypted, saves Fog executions |
+| `orchestrator/CONTRACTS.md` | File contracts between model, FHE and orchestrator |
+| `data/` | Fleet batch, model, plaintext reference, Fog scores, run records, `runs/` saved executions |
+| `run.sh`, `bench.sh` | End-to-end run (cpu / sim / fog) and the batch-scaling benchmark |
